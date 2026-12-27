@@ -1,5 +1,6 @@
 const express = require("express");
 const app = express();
+app.disable("x-powered-by");
 const path = require("path");
 const axios = require("axios");
 const port = 3000;
@@ -20,14 +21,19 @@ app.listen(port, () => {
     scheduleTask();
 });
 
-app.use(express.json());
-
 app.use(
     cors({
-        origin: process.env.CORS_ORIGIN,
-        methods: ["GET", "POST"],
+        origin: process.env.CORS_ORIGIN || false,
+        methods: ["GET"],
     })
 );
+
+// 외부 API 주소에 붙는 값은 범위 안의 정수만 허용
+function parseInteger(value, min, max) {
+    if (typeof value !== "string" || !/^\d{1,9}$/.test(value)) return null;
+    const number = Number(value);
+    return number >= min && number <= max ? number : null;
+}
 
 app.get("/api/airkorea/dust", async (req, res) => {
     const time = new Date();
@@ -107,7 +113,7 @@ app.get("/api/openWeather", async (req, res) => {
             `https://api.openweathermap.org/data/2.5/weather?lat=35.5391697&lon=129.3119136&appid=${process.env.OPEN_WEATHER_API_KEY}&units=metric&lang=kr`
         );
         // axios.get으로 json형태의 데이터를 받으면 객체형태로 변환하여 제공된다.
-        result = {
+        const result = {
             weather: response.data.weather[0],
             main: response.data.main,
             visibility: response.data.visibility,
@@ -122,7 +128,9 @@ app.get("/api/openWeather", async (req, res) => {
 });
 
 app.get("/api/ulsanFestival", async (req, res) => {
-    const nowMonth = req.query.nowMonth || new Date().getMonth() + 1;
+    const nowMonth = req.query.nowMonth ? parseInteger(req.query.nowMonth, 1, 12) : new Date().getMonth() + 1;
+    if (nowMonth === null) return res.status(400).json({ error: "Invalid nowMonth" });
+
     try {
         const response = await axios.get(
             `https://apis.data.go.kr/6310000/ulsanfestival/getUlsanfestivalList?serviceKey=${process.env.OPEN_DATA_API_KEY}&numOfRows=10&pageNo=1&searchDvsn2=${nowMonth}`
@@ -139,7 +147,9 @@ app.get("/api/ulsanFestival", async (req, res) => {
 });
 
 app.get("/api/ulsanFestivalImage", async (req, res) => {
-    const unqId = req.query.unqId || 1;
+    const unqId = req.query.unqId ? parseInteger(req.query.unqId, 1, 999999999) : 1;
+    if (unqId === null) return res.status(400).json({ error: "Invalid unqId" });
+
     try {
         const response = await axios.get(
             `https://apis.data.go.kr/6310000/ulsanfestival/getUlsanfestivalFile?serviceKey=${process.env.OPEN_DATA_API_KEY}&unqId=${unqId}`

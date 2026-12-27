@@ -39,7 +39,8 @@ const fetchWeatherData = async () => {
         // console에 json파일이 저장된 기준 시간을 표시
         console.log(`Success to save weather data : ${year}.${month}.${day} ${convertedHour}시`);
     } catch (error) {
-        console.error("Failed to fetch weather data", error);
+        // 요청 주소에 API 키가 있으므로 error 객체 전체를 기록하지 않음
+        console.error("Failed to fetch weather data", error.code || error.name);
     }
 };
 
