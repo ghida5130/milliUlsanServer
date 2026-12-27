@@ -4,11 +4,13 @@ app.disable("x-powered-by");
 const path = require("path");
 const axios = require("axios");
 const port = 3000;
+const weatherFilePath = path.join(__dirname, "json", "3daysWeatherData.json");
 const { parseStringPromise } = require("xml2js");
 const fs = require("fs");
 const csv = require("csv-parser");
 const iconv = require("iconv-lite");
 const cors = require("cors");
+const { rateLimit } = require("express-rate-limit");
 
 const onServerStart = require("./src/startup");
 const scheduleTask = require("./src/schedules");
@@ -25,6 +27,21 @@ app.use(
     cors({
         origin: process.env.CORS_ORIGIN || false,
         methods: ["GET"],
+    })
+);
+
+// 프록시를 거쳐 접속하면 TRUST_PROXY에 프록시 개수를 입력
+app.set("trust proxy", Number(process.env.TRUST_PROXY) || 0);
+
+// 외부 API 사용량을 지키기 위해 접속 주소마다 1분에 100번까지 허용
+app.use(
+    "/api",
+    rateLimit({
+        windowMs: 60 * 1000,
+        limit: 100,
+        standardHeaders: true,
+        legacyHeaders: false,
+        message: { error: "Too many requests" },
     })
 );
 
@@ -80,7 +97,7 @@ app.get("/api/airkorea/dust", async (req, res) => {
 
 app.get("/api/kmaWeather/today", async (req, res) => {
     try {
-        const weatherData = require("./json/3daysWeatherData.json");
+        const weatherData = JSON.parse(await fs.promises.readFile(weatherFilePath, "utf-8"));
         let data = weatherData.response.body.items.item;
         data = data.slice(0, 30);
         // 가장 가까운 10개시간의 데이터로 필터링
@@ -93,7 +110,7 @@ app.get("/api/kmaWeather/today", async (req, res) => {
 
 app.get("/api/kmaWeather/threeDays", async (req, res) => {
     try {
-        const weatherData = require("./json/3daysWeatherData.json");
+        const weatherData = JSON.parse(await fs.promises.readFile(weatherFilePath, "utf-8"));
         let data = weatherData.response.body.items.item;
         data = data.filter((_, index) => {
             const groupIndex = Math.floor(index / 24);
