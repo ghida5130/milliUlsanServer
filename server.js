@@ -1,10 +1,11 @@
+// 실행 환경과 관계없이 날짜를 한국 시간으로 계산
+process.env.TZ = "Asia/Seoul";
+
 const express = require("express");
 const app = express();
 app.disable("x-powered-by");
 const path = require("path");
 const axios = require("axios");
-const port = 3000;
-const weatherFilePath = path.join(__dirname, "json", "3daysWeatherData.json");
 const { parseStringPromise } = require("xml2js");
 const fs = require("fs");
 const csv = require("csv-parser");
@@ -14,8 +15,11 @@ const { rateLimit } = require("express-rate-limit");
 
 const onServerStart = require("./src/startup");
 const scheduleTask = require("./src/schedules");
+const { getForecast } = require("./src/forecast");
 
 require("dotenv").config();
+
+const port = process.env.PORT || 3000;
 
 app.listen(port, () => {
     console.log(`listening on ${port}`);
@@ -97,7 +101,7 @@ app.get("/api/airkorea/dust", async (req, res) => {
 
 app.get("/api/kmaWeather/today", async (req, res) => {
     try {
-        const weatherData = JSON.parse(await fs.promises.readFile(weatherFilePath, "utf-8"));
+        const weatherData = await getForecast();
         let data = weatherData.response.body.items.item;
         data = data.slice(0, 30);
         // 가장 가까운 10개시간의 데이터로 필터링
@@ -110,7 +114,7 @@ app.get("/api/kmaWeather/today", async (req, res) => {
 
 app.get("/api/kmaWeather/threeDays", async (req, res) => {
     try {
-        const weatherData = JSON.parse(await fs.promises.readFile(weatherFilePath, "utf-8"));
+        const weatherData = await getForecast();
         let data = weatherData.response.body.items.item;
         data = data.filter((_, index) => {
             const groupIndex = Math.floor(index / 24);
