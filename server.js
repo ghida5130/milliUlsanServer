@@ -220,22 +220,39 @@ app.get("/api/ulsanMedical", async (req, res) => {
 });
 
 app.get("/api/ulsanCultural", async (req, res) => {
-    try {
-        const response = await axios.get(
-            `https://apis.data.go.kr/6310000/ulsanculturalfacility/getulsanculturalfacilityList?serviceKey=${process.env.OPEN_DATA_API_KEY}&CATEGORY=문화예술회관&numOfRows=100`
-        );
-        const result = await parseStringPromise(response.data);
-        const culturalIns = result.rfcOpenApi.body[0].data[0].list;
+    const results = [];
 
-        // 배열 내 객체를 비교하여 중복 제거 (다수의 객체는 모두 별개로 보므로 중복을 제거하는 new Set 활용 불가능)
-        const test = culturalIns.filter(
-            (val, idx, self) => idx === self.findIndex((t) => t.facility[0] === val.facility[0])
-        );
+    const csvFilePath = path.join(__dirname, "./csv/ulsanCulturalData.csv");
 
-        res.json(test);
-    } catch (error) {
-        res.status(500).json({ error: "Failed to fetch cultural facility data" });
-    }
+    fs.readFile(csvFilePath, (err, data) => {
+        if (err) {
+            console.error(err);
+            res.status(500).json({ error: "Failed to fetch cultural facility data" });
+            return;
+        }
+
+        const convertedData = iconv.decode(data, "euc-kr");
+
+        const stream = require("stream");
+        const bufferStream = new stream.PassThrough();
+        bufferStream.end(Buffer.from(convertedData));
+
+        bufferStream
+            .pipe(csv())
+            .on("data", (data) => {
+                // 기존 공공데이터 API와 같은 응답 형식 유지 (모든 값이 배열)
+                results.push({
+                    category: [data["구분"]],
+                    facility: [data["시설"]],
+                    address: [data["주소"]],
+                    phoneNumber: [data["전화번호"]],
+                    homepage: [data["사이트주소"]],
+                });
+            })
+            .on("end", () => {
+                res.json(results);
+            });
+    });
 });
 
 app.get("/api/ulsanCinema", async (req, res) => {
